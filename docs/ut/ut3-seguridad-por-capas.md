@@ -4,7 +4,15 @@
 
 La UT2 dejó en dev cuatro VNets, una por zona (gestión, front, back y data), unidas por `router-dev`. Funcionaba demasiado bien: en la A2.2 web01, en front, llegaba al 5432 de db01, en data, y cualquier máquina llegaba a cualquier puerto de otra zona. Si alguien entrase en el proxy, que es lo único que se ve desde fuera, tendría la base de datos al alcance.
 
-En esta unidad ese router se sustituye por un cortafuegos OPNsense y la red abierta pasa a ser una red por capas: cada zona tiene un papel, cada salto entre zonas está permitido de forma explícita y queda registrado. Primero se pone el cortafuegos en el sitio del router y se publica la web; después cada pieza del servicio pasa a su zona; y al final se demuestra con pruebas que el aislamiento es real. El cortafuegos, sus reglas y la CA del curso se usan hasta el final del curso, también en Mantenimiento.
+**Lo que funciona al terminar la unidad.** En el sitio de `router-dev` hay un cortafuegos OPNsense y la red abierta es una red por capas. Desde la red del laboratorio, `https://api.dev.lab` responde con un certificado de la CA del curso y no se ve ningún otro puerto que el 80 y el 443. La petición recorre el proxy de web01, la API de app01 y la base de datos de db01, cada salto con su regla justificada por escrito, y el salto directo del proxy a la base de datos se para en el cortafuegos y queda en el log. Una matriz de pruebas con evidencias fechadas demuestra que el aislamiento es real. Eso es la práctica evaluable, un informe para quien tiene que aprobar que la red pase a producción, y cada hoja construye una parte de su informe:
+
+| Hoja | Parte de la evaluable | Punto del informe |
+|---|---|---|
+| A3.1 | El cortafuegos en el sitio del router, la web publicada por HTTPS y las primeras pruebas desde fuera | 1 y 3 |
+| A3.2 | El proxy, la API y la base de datos en sus zonas, el salto prohibido demostrado y la matriz de reglas empezada | 1, 2 y 3 |
+| A3.3 | La matriz de pruebas con evidencias, un hallazgo corregido y el procedimiento de cambios | 2, 3, 4 y 5 |
+
+El punto 6, la separación de dos clientes, sale de la demostración del 2 de diciembre. Todo va a la carpeta `ut3/` del repositorio de entregas. La clase del 4 de diciembre es para montar el informe, que se entrega hasta el 9 de diciembre. El cortafuegos, sus reglas y la CA del curso se usan hasta el final del curso, también en Mantenimiento.
 
 ## Sesión 15 · Modelo de seguridad por capas y publicación de un servicio
 
@@ -16,14 +24,7 @@ Hoy `router-dev` deja su sitio a un cortafuegos, y ese cortafuegos publica hacia
 
 **Para qué sirve.** Ningún control de seguridad es perfecto: el proxy tendrá una vulnerabilidad algún día o alguien reutilizará una contraseña. La **defensa en profundidad** consiste en poner varios controles en serie, de modo que si uno cae el atacante se encuentre otro delante, y cada intento deje rastro en un log.
 
-**Cómo se hace en una red: zonas.** Las máquinas se agrupan en zonas según lo expuestas que están, y entre zona y zona solo pasa lo imprescindible. Lo que se ve desde Internet va en la zona más expuesta, la **DMZ** (zona desmilitarizada); lo más valioso, los datos, en la más profunda.
-
-| Zona | Qué aloja | Quién puede entrar |
-|----|----|----|
-| DMZ externa | Lo que se ve desde fuera: el proxy inverso | Internet, solo en 80 y 443 |
-| DMZ interna | La aplicación (API) | Solo la DMZ externa, en puertos concretos |
-| Zona interna | Bases de datos y copias | Solo la DMZ interna, en puertos concretos |
-| Gestión | Consola del cortafuegos, SSH, monitorización | Solo los administradores |
+**Cómo se hace en una red: zonas.** Las máquinas se agrupan en zonas según lo expuestas que están, y entre zona y zona solo pasa lo imprescindible. Lo que se ve desde Internet va en la zona más expuesta, la **DMZ** (zona desmilitarizada); lo más valioso, los datos, en la más profunda. Las cuatro zonas del curso, con quién puede entrar en cada una, están en el [mapa sobre la VPC](#mapa-sobre-la-vpc-de-la-ut2).
 
 **Las cuatro reglas del juego**, que aparecen en cualquier auditoría:
 
@@ -32,19 +33,19 @@ Hoy `router-dev` deja su sitio a un cortafuegos, y ese cortafuegos publica hacia
 - **Mínima exposición**: cada servicio expone solo el puerto que necesita, y la gestión va por una red aparte.
 - **Registro**: lo denegado y lo que toca los datos queda en el log, con hora, origen, destino y regla.
 
-**La buena práctica.** En el curso hay un solo cortafuegos con una interfaz por zona, que es lo habitual en una empresa mediana: toda la política está en un sitio y se revisa de una vez. Las empresas grandes a veces ponen dos en serie, uno de cara a Internet y otro delante de los datos.
+**La buena práctica.** En el curso hay un solo cortafuegos con una interfaz por zona, que es lo habitual en una empresa mediana: toda la política está en un sitio y se revisa de una vez.
 
 #### Mapa sobre la VPC de la UT2
 
-**No hay que rehacer la red.** Cada zona ya tiene su VNet, es decir, su propio bridge, y entre dos bridges distintos solo se pasa a través de una máquina con una pata en cada uno. Hasta hoy esa máquina era `router-dev`; desde hoy es el cortafuegos, y por eso todo lo que cruza de una zona a otra se puede filtrar. Lo que cambia es el papel de cada subred:
+**No hay que rehacer la red.** Cada zona ya tiene su VNet, y entre dos VNets solo se pasa a través de una máquina con una pata en cada una: hasta hoy `router-dev`, desde hoy el cortafuegos, que por eso puede filtrar todo lo que cruza. Lo que cambia es el papel de cada subred:
 
-| Zona | VNet en Proxmox | Red | Gateway (firewall) | Máquinas |
-|----|----|----|----|----|
-| DMZ externa | devfront | 10.10.1.0/24 | 10.10.1.1 | web01 (proxy) |
-| DMZ interna | devback | 10.10.2.0/24 | 10.10.2.1 | app01 |
-| Zona interna | devdata | 10.10.3.0/24 | 10.10.3.1 | db01 |
-| Gestión | devmgmt | 10.10.0.0/24 | 10.10.0.1 | Puesto de administración, mon01 |
-| Exterior (WAN) | vmbr0 | La del laboratorio | Router del laboratorio | Todo lo demás |
+| Zona | Quién puede entrar | VNet en Proxmox | Red | Gateway (firewall) | Máquinas |
+|----|----|----|----|----|----|
+| DMZ externa | Internet, solo en 80 y 443 | devfront | 10.10.1.0/24 | 10.10.1.1 | web01 (proxy) |
+| DMZ interna | Solo la DMZ externa, en puertos concretos | devback | 10.10.2.0/24 | 10.10.2.1 | app01 (API) |
+| Zona interna | Solo la DMZ interna, en puertos concretos | devdata | 10.10.3.0/24 | 10.10.3.1 | db01 |
+| Gestión | Solo los administradores | devmgmt | 10.10.0.0/24 | 10.10.0.1 | Puesto de administración, mon01 |
+| Exterior (WAN) | | vmbr0 | La del laboratorio | Router del laboratorio | Todo lo demás |
 
 ```mermaid
 flowchart LR
@@ -69,15 +70,15 @@ flowchart LR
 
 <p class="pie" markdown>Ningún salto entre capas es directo: todos pasan por el cortafuegos, y por eso se puede filtrar cada uno por separado.</p>
 
-**El cortafuegos hereda las direcciones del router.** OPNsense ocupa las cuatro `.1` de `router-dev`, su DHCP con las mismas reservas y su DNS con los mismos nombres. Como las VM reciben por DHCP el `.1` de su zona como puerta de enlace y la 10.10.0.1 como DNS, ninguna tiene que cambiar nada. `router-dev` se apaga cuando el relevo está hecho y se destruye al cerrar la evaluable, el 4 de diciembre.
+**El cortafuegos hereda las direcciones del router.** OPNsense ocupa las cuatro `.1` de `router-dev`, con las mismas reservas y los mismos nombres, así que ninguna VM tiene que cambiar nada. `router-dev` se apaga tras el relevo y se destruye al cerrar la evaluable, el 4 de diciembre.
 
-**Y da la hora.** Desde hoy las zonas de servicio no salen a Internet, para que una máquina comprometida no pueda descargar herramientas ni sacar datos. Así que tampoco llegan a los servidores de hora públicos, y el cortafuegos pasa a ser su servidor de hora. Con la hora mal, los logs de dos máquinas no se pueden cruzar y un certificado puede parecer caducado.
+**Y da la hora.** Desde hoy las zonas de servicio no salen a Internet, para que una máquina comprometida no pueda descargar herramientas ni sacar datos, y el cortafuegos pasa a ser su servidor de hora. Con la hora mal, los logs de dos máquinas no se pueden cruzar y un certificado puede parecer caducado.
 
 ### Cortafuegos con estado
 
 **Para qué sirve saberlo.** Decide cuántas reglas hay que escribir. Un cortafuegos **con estado** recuerda las conexiones que ya ha aceptado en una **tabla de estados**: cuando una regla deja pasar el primer paquete de una conexión (web01 pide a app01:28080), las respuestas y el resto de paquetes de esa conexión pasan solos, sin volver a mirar las reglas.
 
-**Cómo se nota al escribir reglas.** Solo se escribe la regla del primer paquete, en el sentido en que se abre la conexión. "El proxy puede abrir conexiones hacia la API, pero la API no puede abrir nada hacia el proxy" es una sola regla. En OPNsense cada regla Pass crea su estado sola; en Linux este mecanismo se llama conntrack (seguimiento de conexiones) y nftables necesita una línea que acepte lo ya establecido.
+**Cómo se nota al escribir reglas.** Solo se escribe la regla del primer paquete, en el sentido en que se abre la conexión. "El proxy puede abrir conexiones hacia la API, pero la API no puede abrir nada hacia el proxy" es una sola regla. En OPNsense cada regla Pass crea su estado sola.
 
 ### Reglas y orden de evaluación
 
@@ -104,7 +105,7 @@ flowchart TB
 
 <p class="pie" markdown>Gana la primera regla que coincide: una regla permisiva arriba anula todas las restrictivas de debajo.</p>
 
-**El orden.** Primero van las reglas automáticas del sistema (como la anti-lockout, que impide quedarse fuera de la consola), después las de grupos de interfaces (en el laboratorio, la regla 0 del grupo `ZONAS`), después las de la interfaz, de arriba abajo, y al final la denegación por defecto. Se ordenan de la más concreta a la más general.
+**El orden.** Primero, las reglas automáticas (como la anti-lockout, que impide quedarse fuera de la consola); después, las de grupos de interfaces (la regla 0 del grupo `ZONAS`); después, las de la interfaz, de arriba abajo; y al final, la denegación por defecto. Se ordenan de la más concreta a la más general.
 
 **Qué lleva cada regla.** Acción, interfaz, protocolo, origen, destino, puerto, log y una **descripción**. La descripción es lo que aparece en el log, así que en el curso empieza por el número de fila de la [matriz de reglas](#matriz-de-reglas) ("3 Proxy a la API y a whoami"): cada línea del log lleva a la justificación de su regla.
 
@@ -127,16 +128,12 @@ flowchart TB
 - **Gestión sale** a los puertos 80 y 443 (fila 2 de la matriz): ahí viven las máquinas que descargan paquetes e imágenes.
 - **Las zonas de servicio no salen.** Si una hoja necesita instalar algo en ellas, abre en la pestaña de esa zona una regla **TEMPORAL** (origen la máquina, destino any, puertos `p_web`, y en la descripción `TEMPORAL`, la fecha de alta y la de baja), instala y la borra en el mismo paso. Una regla temporal olvidada es la forma más común de que un cortafuegos acabe dejándolo pasar todo.
 
-!!! empresa "Sin salida ni siquiera un rato"
-    En producción las zonas internas no salen a Internet ni para actualizarse: toman los paquetes de una caché
-    de paquetes que vive en gestión.
-
 ### OPNsense
 
 !!! consulta "Material de consulta"
     No se explica en clase: lo usan la preparación de casa de la A3.1 y sus primeros pasos.
 
-**Qué es.** OPNsense es una distribución de cortafuegos basada en FreeBSD, con interfaz web, gratuita y de código abierto. Saca dos versiones al año, numeradas como año.mes (26.1, 26.7), y en el curso se instala la última 26.x. Si en una empresa aparece pfSense, su pariente cercano, todo lo de esta unidad vale cambiando algún nombre de menú.
+**Qué es.** OPNsense es una distribución de cortafuegos basada en FreeBSD, con interfaz web, gratuita y de código abierto. En el curso se instala la última 26.x.
 
 <figure markdown="span">
   ![Panel principal de OPNsense](../img/opnsense-dashboard.png){ width="640" }
@@ -159,23 +156,11 @@ flowchart TB
 
 #### El relevo de router-dev
 
-**Para qué.** El cortafuegos tiene que pasar a ser el `.1`, el DHCP y el DNS de las cuatro zonas sin que ninguna VM se quede sin red. No pueden convivir los dos: dos máquinas con la misma `.1` se pisan y el ping funciona a ratos. Por eso el relevo va en tres tiempos:
-
-1. **Preparar sin aplicar.** El cortafuegos recibe sus direcciones en las interfaces internas, pero apagadas, y una dirección provisional en gestión, la 10.10.0.2. El DHCP y el DNS se copian de `router-dev`.
-2. **Cambiar.** `router-dev` suelta sus direcciones internas y su dnsmasq, y el cortafuegos activa las suyas.
-3. **Comprobar y retirar.** Cuando una VM ha renovado con el cortafuegos y conserva su IP, se apaga `router-dev`, sin borrarlo, por si hubiera que deshacer.
-
-Hay margen: cada VM tiene una concesión de 12 horas, así que aunque el DHCP desaparezca un rato, ninguna pierde su IP.
+**Para qué.** El cortafuegos tiene que pasar a ser el `.1`, el DHCP y el DNS de las cuatro zonas sin que ninguna VM se quede sin red. No pueden convivir los dos: dos máquinas con la misma `.1` se pisan y el ping funciona a ratos. Por eso el relevo va en tres tiempos: **preparar** el cortafuegos con sus interfaces internas apagadas y una dirección provisional en gestión (10.10.0.2); **cambiar**, cuando `router-dev` suelta sus direcciones y el cortafuegos activa las suyas; y **comprobar** que las VM renuevan con la misma IP antes de apagar `router-dev`, sin borrarlo. Hay margen: cada VM tiene una concesión de 12 horas, así que aunque el DHCP desaparezca un rato, ninguna pierde su IP.
 
 **Quién hace el DHCP y quién el DNS.** OPNsense trae dos servicios. **dnsmasq** (Services → Dnsmasq DNS & DHCP), el mismo de `router-dev`, reparte las direcciones y conoce los nombres de las reservas. **Unbound** (Services → Unbound DNS) atiende el puerto 53 y no sabe nada de las reservas. Se reparten así: dnsmasq escucha en el puerto 53053 y Unbound le reenvía las preguntas del dominio `lab`, que incluye `dev.lab` y los nombres de gestión como `mon01.lab`.
 
 **La regla 0.** En cuanto se activan las interfaces internas, la denegación por defecto corta también las preguntas al propio cortafuegos, y ninguna VM resolvería un nombre. Por eso la primera regla se escribe en el mismo momento del relevo: en el **grupo de interfaces** `ZONAS`, que reúne las cuatro zonas para escribirla una sola vez, deja pasar hacia **This Firewall** (cualquier dirección del propio cortafuegos) el DNS (53), la hora (123) y el ping. La consola web, el 443 del cortafuegos, no entra.
-
-**Gestión, el primer rato.** OPNsense trae unas reglas de fábrica que dejan salir a todo desde LAN (la futura MGMT). Se sustituyen por las reglas propias de gestión en la misma hoja.
-
-### Alternativa: nftables en una VM Linux
-
-El mismo modelo de zonas se puede montar con un router Debian y **nftables**, la herramienta con la que se escriben las reglas del cortafuegos del kernel de Linux: se pierde la interfaz web y se gana un fichero de texto que se versiona en git. En el curso se usa OPNsense; el fichero completo está en [Para ampliar](../ampliacion.md#nftables-el-fichero-de-reglas-completo).
 
 ### Aliases
 
@@ -200,7 +185,7 @@ El mismo modelo de zonas se puede montar con un router Debian y **nftables**, la
 
 **Para qué sirve.** El cortafuegos decide en silencio, y el log es lo único que dice qué ha decidido. En esta unidad es además la evidencia: una denegación que no deja línea en el log no se puede demostrar.
 
-**Dónde se mira.** Firewall → Log Files → Live View muestra en directo cada paquete de una regla con log activado, y los de la denegación por defecto si está activada la opción que los registra ("Log packets matched by the default deny rule"). Cada línea trae interfaz, acción, origen, destino y la descripción de la regla. Conviene filtrar por interfaz o por descripción: con veinte laboratorios escaneándose, el log sin filtro no se puede leer.
+**Dónde se mira.** Firewall → Log Files → Live View muestra en directo cada paquete de una regla con log activado, y los de la denegación por defecto si está marcada "Log packets matched by the default deny rule". Cada línea trae interfaz, acción, origen, destino y la descripción de la regla. Se filtra por interfaz o por descripción: sin filtro no se puede leer.
 
 **La buena práctica.** Log en todas las reglas de denegación y en las de permiso hacia la zona interna, que dicen quién toca los datos. No en la de WAN:443, que dejaría una línea por cada visita; para eso están los logs del proxy.
 
@@ -208,7 +193,7 @@ El mismo modelo de zonas se puede montar con un router Debian y **nftables**, la
 
 **Para qué sirve.** Con HTTPS el cliente comprueba que habla con el servidor de verdad. El servidor presenta un **certificado** que dice "esta clave es de `api.dev.lab`", firmado por una **CA** (autoridad de certificación) en la que el cliente confía. Se puede pedir la web saltándose la comprobación (`curl -k`), pero entonces cualquiera que se ponga en medio presenta su propio certificado y el cliente lo acepta.
 
-**Una CA propia, y una sola.** Las CA públicas (como Let's Encrypt, gratuita y automática) solo firman nombres que se ven desde Internet, y `api.dev.lab` no lo es. Con una CA propia, cada cliente confía en un solo fichero, `ca.crt`, y con él en todo lo que esa CA firme. El laboratorio tiene una, `Lab 5166 CA`, que nace en `~/ca/` del puesto de administración con la preparación de la A3.1 y firma todo lo que se cifra después en las dos asignaturas.
+**Una CA propia, y una sola.** Las CA públicas solo firman nombres que se ven desde Internet, y `api.dev.lab` no lo es. Con una CA propia, cada cliente confía en un solo fichero, `ca.crt`, y con él en todo lo que esa CA firme. El laboratorio tiene una, `Lab 5166 CA`, que nace en `~/ca/` del puesto de administración con la preparación de la A3.1 y firma todo lo que se cifra después en las dos asignaturas.
 
 **Cómo se crea.** Con `openssl ca`, que apunta cada certificado emitido en `index.txt` y así permite revocarlo más adelante. Primero, la carpeta:
 
@@ -313,19 +298,20 @@ openssl ca -config ~/ca/ca.cnf -extensions server_cert \
     qm start 109
     ```
 
-    En la consola de la VM entra como `installer` (contraseña `opnsense`), instala con las opciones por defecto y pon una contraseña a root. Al reiniciar, retira la ISO con `qm set 109 --cdrom none`. Apunta la MAC de cada tarjeta (Hardware de la VM 109): es la forma de saber qué `vtnet` es cada zona.
+    En la consola de la VM entra como `installer` (contraseña `opnsense`) y elige **Install (UFS)**: ZFS pide más memoria de la que tiene la VM. El instalador avisa de que 1 GB es poco: pulsa *Proceed anyway*, que con UFS funciona. En la lista de discos sale marcado `cd0`, que es la ISO: baja a `da0` (el de 20 GB). La copia tarda unos cinco minutos y se queda un rato parada en el 90 %; no la cortes. Al terminar, pon una contraseña a root, elige *Complete Install* y, cuando reinicie, retira la ISO con `qm set 109 --cdrom none`. Apunta la MAC de cada tarjeta (Hardware de la VM 109): es la forma de saber qué `vtnet` es cada zona.
 
     Sin salir de la consola, entra como root y dile al cortafuegos qué tarjeta es cada zona. Nada de esto toca a `router-dev`: las zonas quedan sin dirección y la de gestión es provisional.
 
     - Opción **1) Assign interfaces**: sin VLAN; WAN `vtnet0`, LAN `vtnet4`, y como opcionales `vtnet1`, `vtnet2` y `vtnet3`, en ese orden. Comprueba con las MAC que apuntaste que cada `vtnet` es la tarjeta de la tabla.
     - Opción **2) Set interface IP address**: LAN con `10.10.0.2/24`, sin gateway, **sin servidor DHCP** y manteniendo HTTPS. Apunta la IP que recibe la WAN: sale en la cabecera de la consola.
+    - Opción **6) Reboot system**. No te la saltes: el instalador deja la WAN en `vtnet1` pidiendo IP por DHCP, y ese proceso sigue vivo tras la asignación. Si no reinicias, más tarde borra la dirección de DMZEXT y la web publicada deja de contestar.
 
     **2 · Los paquetes de las zonas (5 min).** Tras el relevo, web01 y db01 ya no salen a Internet, así que instala ahora lo que usa la unidad. Desde admin01, que sí sigue saliendo, lanzas además los escaneos de la hoja:
 
     ```bash
     ssh ops@10.10.1.10 'sudo apt update && sudo apt install -y nginx nmap netcat-openbsd'
     ssh ops@10.10.3.10 'sudo apt update && sudo apt install -y postgresql prometheus-postgres-exporter nmap netcat-openbsd'
-    sudo apt install -y nmap curl          # en admin01
+    sudo apt install -y nmap curl bind9-dnsutils    # en admin01 (dig)
     ```
 
     **3 · La CA del curso y el certificado del proxy (10 min).** En admin01, copia tal cual los bloques de [Certificados](#certificados): la carpeta, `ca.cnf`, la CA y el certificado de `api.dev.lab`. Mantenimiento firma con esta CA desde el 26 de noviembre, así que las rutas y los nombres tienen que ser exactamente esos. Después lleva el certificado y su clave a web01:
@@ -382,10 +368,10 @@ Si vas justo de tiempo, lo que no puede quedarse a medias es el relevo: un corta
     # y en el navegador: https://localhost:28443 (usuario root)
     ```
 
-    En la consola web (si sale el asistente, pulsa Next dejando los valores que ya tiene):
+    En la consola web. La primera vez sale un asistente: pulsa Next dejando los valores salvo uno. En **Network [LAN]**, desmarca *Configure DHCP server*: si se queda marcado, el cortafuegos reparte IP en gestión a la vez que `router-dev`. La contraseña de root déjala en blanco para conservar la que pusiste. Después:
 
     - Interfaces → **[LAN]**: Description `MGMT`. Save y Apply.
-    - Interfaces → **[OPT1]**: Description `DMZEXT`, IPv4 Configuration Type `Static IPv4`, IPv4 address `10.10.1.1/24`, sin gateway y **sin marcar "Enable Interface"**. Save. Igual con **[OPT2]** como `DMZINT` (`10.10.2.1/24`) y **[OPT3]** como `INT` (`10.10.3.1/24`).
+    - Interfaces → **[OPT1]**: **desmarca "Enable Interface"** (viene marcada desde la consola), Description `DMZEXT` e IPv4 Configuration Type `Static IPv4`. Al final de la página aparece *Static IPv4 configuration*: IPv4 address `10.10.1.1` y `24`, sin gateway. Save. Igual con **[OPT2]** como `DMZINT` (`10.10.2.1/24`) y **[OPT3]** como `INT` (`10.10.3.1/24`).
     - System → Settings → Administration: Listen Interfaces solo `MGMT`. Save.
 
     Deja como está la regla *anti-lockout* (la que trae de fábrica para que no te quedes fuera de la consola): te garantiza la entrada hasta el paso 5.
@@ -398,7 +384,7 @@ Si vas justo de tiempo, lo que no puede quedarse a medias es el relevo: un corta
 
     En Services → Dnsmasq DNS & DHCP:
 
-    - **General**: Enable; Interface `DMZEXT`, `DMZINT`, `INT` y `MGMT`; Listen port `53053`; marca **DHCP fqdn**, **DHCP register firewall rules** y **Do not forward to system defined DNS servers**. Apply.
+    - **General**: ya viene activado en `MGMT` y con Listen port `53053`. Añade en Interface `DMZEXT`, `DMZINT` e `INT`, y marca **DHCP fqdn**, **DHCP register firewall rules** y **Do not forward to system defined DNS servers**. Apply.
     - **DHCP ranges**, uno por zona: interfaz, del `.100` al `.199` y Domain `dev.lab`. Deja vacíos router y DNS: así anuncia la IP de la interfaz, que es el `.1`.
     - **Hosts**, uno por reserva, con Host, Domain `dev.lab`, IP y Hardware address: `web01` 10.10.1.10, `app01` 10.10.2.10, `db01` 10.10.3.10 y `mon01` 10.10.0.20. Uno más sin MAC: Host `api`, Domain `dev.lab`, IP 10.10.1.10. Y otro para gestión: Host `mon01`, Domain `lab`, IP 10.10.0.20, Aliases `grafana.lab`, `prometheus.lab` y `gitea.lab`.
 
@@ -429,7 +415,7 @@ Si vas justo de tiempo, lo que no puede quedarse a medias es el relevo: un corta
     - Firewall → Aliases → `+`: `p_infra`, tipo Port, `53` y `123`.
     - Firewall → Rules, interfaz **ZONAS**, dos reglas: Pass, TCP/UDP, origen any, destino **This Firewall**, puerto `p_infra`, descripción `0 DNS, hora y ping al cortafuegos`; y Pass, ICMP, tipo Echo Request, mismo origen y destino, misma descripción. Apply.
 
-    **Sale bien si:** desde web01, `ping -c 2 10.10.1.1` y `dig db01.dev.lab` contestan. Si el ping al `.1` va a ratos, ejecuta en admin01 `sudo ip neigh flush all`: aún recordaba la MAC de `router-dev`.
+    **Sale bien si:** desde web01, `ping -c 2 10.10.1.1` y `dig db01.dev.lab` contestan. Si el ping al `.1` no contesta o va a ratos, ejecuta `sudo ip neigh flush all` en la VM que falla (web01, db01 o admin01): aún recordaba la MAC de `router-dev`.
 
 4. **Cierra el relevo y comprueba que nadie lo ha notado.** *En admin01, después en Proxmox.*
 
@@ -438,7 +424,7 @@ Si vas justo de tiempo, lo que no puede quedarse a medias es el relevo: un corta
     ```bash
     for VM in 10.10.1.10,10.10.1.1 10.10.3.10,10.10.3.1; do
       IP=${VM%,*}; GW=${VM#*,}
-      ssh ops@$IP "hostname; sudo networkctl renew eth0; sleep 3; ip -br a show eth0
+      ssh ops@$IP "hostname; sudo networkctl reconfigure eth0; sleep 5; ip -br a show eth0
         sudo mkdir -p /etc/systemd/timesyncd.conf.d
         printf '[Time]\nNTP=$GW\n' | sudo tee /etc/systemd/timesyncd.conf.d/lab.conf
         sudo systemctl restart systemd-timesyncd; sleep 3; timedatectl timesync-status | head -3"
@@ -447,7 +433,7 @@ Si vas justo de tiempo, lo que no puede quedarse a medias es el relevo: un corta
 
     Apaga `router-dev` (botón Shutdown de la VM 100), sin borrarlo: se queda así hasta la evaluable del 4 de diciembre.
 
-    **Sale bien si:** cada VM sigue con su `.10` y `timesync-status` enseña como servidor el `.1` de su zona; y con `router-dev` ya apagado, `dig @10.10.0.1 +short web01.dev.lab` en admin01 contesta 10.10.1.10.
+    **Sale bien si:** cada VM sigue con su `.10`, `resolvectl dns eth0` da el `.1` de su zona y `timesync-status` enseña ese mismo `.1` como servidor; y con `router-dev` ya apagado, `dig @10.10.0.1 +short web01.dev.lab` en admin01 contesta 10.10.1.10.
 
 5. **Abre solo lo que la matriz justifica.** *En la consola web del cortafuegos.*
 
@@ -457,8 +443,9 @@ Si vas justo de tiempo, lo que no puede quedarse a medias es el relevo: un corta
     - Firewall → Rules, interfaz **MGMT**: Pass, TCP, `net_mgmt` → any, puerto 22, con log, descripción `5 Administración por SSH`; y Pass, TCP, `net_mgmt` → any, puerto `p_web`, descripción `2 Gestión: consola y salida a Internet`. Apply. **Solo entonces** borra las reglas de fábrica "Default allow LAN to any" (IPv4 e IPv6) y Apply: si las borras antes, te quedas sin SSH hacia las zonas.
     - Interfaces → WAN: desmarca **Block private networks**, porque la red del laboratorio es privada y si no se descartaría todo lo que llega de ella. Save y Apply.
     - Firewall → NAT → Destination NAT → `+`: Interface `WAN`, Protocol `TCP`, Destination `WAN address`, puerto `p_web`, Redirect target `srv_web`, puerto `p_web`, Filter rule association **Register rule**, descripción `1 Publicación de api.dev.lab`. Save y Apply.
+    - Firewall → Settings → Advanced: marca **Disable reply-to on WAN rules** y Save. admin01 está en la misma red que la WAN; sin esta opción, el cortafuegos manda las respuestas a la puerta de enlace del laboratorio en vez de a admin01 y la conexión no se completa.
 
-    **Sale bien si:** en Firewall → Rules, interfaz WAN, aparece la regla creada por el NAT, con destino `srv_web` y no la IP WAN.
+    **Sale bien si:** en Firewall → Rules, interfaz WAN, dentro de *Automatically generated rules*, aparece la regla creada por el NAT, con destino `srv_web` y no la IP WAN.
 
 6. **Pide la web desde fuera y mírala como un atacante.** *En admin01.*
 
@@ -489,7 +476,7 @@ Si vas justo de tiempo, lo que no puede quedarse a medias es el relevo: un corta
 
 <span class="et et-ent">Para practicar</span>
 
-- **Guarda** en `ut3/` una captura de Interfaces → Assignments (con la MAC de cada `vtnet`), otra de Firewall → Rules (WAN y MGMT) y otra de NAT → Destination NAT, junto con `curl-a31.txt` y `nmap-a31.txt`: la matriz de pruebas de la A3.3 los reutiliza como evidencia.
+- **Guarda** en `ut3/` una captura de Interfaces → Assignments (con la MAC de cada `vtnet`), otra de Firewall → Rules (WAN y MGMT) y otra de NAT → Destination NAT, junto con `curl-a31.txt` y `nmap-a31.txt`: la matriz de pruebas de la A3.3 los reutiliza como evidencia. En la evaluable son los puntos 1 y 3 del informe y la primera mitad de la evidencia del criterio de capas desplegadas según exposición (30 % de la nota).
 - **Guarda** también `ca.crt`, nunca `ca.key`: con esa clave se puede firmar un certificado para cualquier nombre del laboratorio.
 - **Piensa:** si mañana alguien borra por error la regla 0, ¿qué notarían primero las VM de las zonas?
 
@@ -505,7 +492,7 @@ Tras la A3.1, web01 está publicada pero sirve una página estática, y el servi
 
 **Para qué sirve.** El servicio son tres piezas en cadena y cada una corre un riesgo distinto: el proxy habla con cualquiera de Internet, la API tiene las credenciales de la base de datos y la base de datos tiene los datos. Por eso cada una va en su zona.
 
-**El patrón.** Es siempre el mismo: Internet → firewall (port forward 443) → proxy inverso en la DMZ externa → aplicación en la DMZ interna → base de datos en la zona interna. La aplicación no se alcanza desde fuera, y la base de datos solo acepta a la aplicación.
+**El patrón.** Es siempre el del diagrama: la aplicación no se alcanza desde fuera, y la base de datos solo acepta a la aplicación.
 
 ```mermaid
 sequenceDiagram
@@ -525,11 +512,11 @@ sequenceDiagram
 
 <p class="pie" markdown>Cada flecha cruza una zona y necesita su regla. El cifrado termina en el proxy: de ahí hacia dentro el tráfico va en claro por la red interna.</p>
 
-**Una regla por salto.** Cada salto entra al cortafuegos por una interfaz distinta y necesita su regla, en esa interfaz: la fila 1 en WAN (de la A3.1), la 3 en DMZEXT y la 4 en DMZINT. Las respuestas vuelven por la tabla de estados. Con eso, quien comprometa el proxy solo alcanza dos puertos de app01, y quien comprometa la API, el 5432 de db01 con un usuario que solo toca su base. Hay una cuarta regla fuera del camino de la petición, la fila 6: app01 trae y sube el código del servicio a la Gitea de mon01, en gestión, por el puerto 23001.
+**Una regla por salto**, en la interfaz por la que entra: la fila 1 en WAN (de la A3.1), la 3 en DMZEXT y la 4 en DMZINT. Las respuestas vuelven por la tabla de estados. Con eso, quien comprometa el proxy solo alcanza dos puertos de app01, y quien comprometa la API, el 5432 de db01 con un usuario que solo toca su base. Hay una cuarta regla fuera del camino de la petición, la fila 6: app01 trae y sube el código del servicio a la Gitea de mon01, en gestión, por el puerto 23001.
 
 #### La base de datos, abierta solo a la aplicación
 
-**Dos filtros más, en la propia base de datos.** El cortafuegos decide qué máquina llega al 5432; PostgreSQL decide, además, a quién deja entrar. Si alguien abriese de más el cortafuegos, PostgreSQL seguiría rechazando lo que no conoce. Son dos ficheros de `/etc/postgresql/17/main/`:
+**Dos filtros más, en la propia base de datos.** El cortafuegos decide qué máquina llega al 5432; PostgreSQL decide, además, a quién deja entrar, aunque alguien abra de más el cortafuegos. Son dos ficheros de `/etc/postgresql/17/main/`:
 
 - **`postgresql.conf`**: con `listen_addresses = '*'` escucha en todas sus direcciones, no solo en `localhost`, que es lo que trae Debian.
 - **`pg_hba.conf`**: quién entra y cómo. La línea del curso solo admite al usuario `app`, en su base y desde la subred de la aplicación, con contraseña cifrada (`scram-sha-256`, que no viaja en claro):
@@ -548,13 +535,9 @@ host    servicio    app    10.10.2.0/24    scram-sha-256
   <figcaption>El cliente solo conoce al proxy; los servidores de detrás no son alcanzables directamente. Fuente: H2g2bob, CC0, vía Wikimedia Commons.</figcaption>
 </figure>
 
-**Para qué sirve.** Un proxy inverso recibe la conexión del cliente y abre otra distinta hacia el servidor interno. Con eso:
+**Para qué sirve.** Un proxy inverso recibe la conexión del cliente y abre otra distinta hacia el servidor interno. Así el certificado y su clave viven solo en el proxy (la aplicación habla HTTP dentro de la red), el cliente no ve qué hay detrás, y la aplicación recibe la IP del cliente en la cabecera `X-Forwarded-For`, que solo debe creer si viene del proxy, porque un cliente puede falsificarla.
 
-- **Termina el cifrado**: el certificado y su clave viven en el proxy, y la aplicación habla HTTP dentro de la red.
-- **Oculta lo de detrás**: el cliente ve una IP y un puerto, no cuántas máquinas hay ni en qué red.
-- **Le pasa a la aplicación la IP del cliente**, que de otro modo sería siempre la del proxy, en la cabecera `X-Forwarded-For`. La aplicación solo debe creerla si viene del proxy, porque un cliente puede falsificarla.
-
-**El fichero de web01.** En Debian cada sitio de nginx va en `/etc/nginx/sites-available/` y se activa con un enlace en `sites-enabled/`. Así queda el de `api.dev.lab` al terminar la A3.2:
+**El fichero de web01.** Cada sitio de nginx va en `/etc/nginx/sites-available/` y se activa con un enlace en `sites-enabled/`. Así queda el de `api.dev.lab` al terminar la A3.2:
 
 ```nginx
 server {
@@ -587,13 +570,13 @@ server {
 }
 ```
 
-`whoami` es un contenedor de pruebas que contesta con todas las cabeceras que recibe: es la forma de ver qué añade el proxy. `nginx -t` valida el fichero y `systemctl reload nginx` lo aplica.
+`whoami` es un contenedor de pruebas que contesta con todas las cabeceras que recibe: es la forma de ver qué añade el proxy.
 
-**La buena práctica.** nginx se configura a mano y obliga a entender cada cabecera, por eso es el del curso. En producción con contenedores se usa a menudo Traefik, que descubre los servicios solo y renueva sus certificados.
+**La buena práctica.** `nginx -t` antes de cada `systemctl reload nginx`: valida el fichero, y un error no llega a aplicarse.
 
 ### Documentación operativa
 
-**Para qué sirve.** Con las reglas de hoy el cortafuegos ya pasa de diez, y dentro de un año nadie recordará por qué existe cada una. Una regla de la que nadie sabe el motivo no se atreve a borrarla nadie, y así un cortafuegos acaba dejándolo pasar todo. Hoy se empiezan los dos documentos que lo evitan: la matriz de reglas y el procedimiento de cambios.
+**Para qué sirve.** Una regla de la que nadie recuerda el motivo no se atreve a borrarla nadie, y así un cortafuegos acaba dejándolo pasar todo. Lo evitan dos documentos que hoy se empiezan: la matriz de reglas y el procedimiento de cambios.
 
 #### Matriz de reglas
 
@@ -616,7 +599,7 @@ La numeración se reparte entre las dos asignaturas: del 0 al 10, esta unidad; d
 
 #### Procedimiento de cambios
 
-**Qué es.** Quién puede pedir una regla, qué tiene que dar, quién la revisa y dónde queda escrita. Sin procedimiento, cada regla depende de quién tenga ese día la contraseña. El mínimo que se pide en la práctica:
+**Qué es.** Quién puede pedir una regla, qué tiene que dar, quién la revisa y dónde queda escrita. El mínimo que se pide en la práctica:
 
 1. Quien necesita la regla abre una petición con origen, destino, puerto, protocolo, motivo y fecha de caducidad si es temporal.
 2. Sistemas comprueba que respeta el modelo (no salta capas, usa aliases, no entra en gestión sin un motivo escrito).
@@ -629,6 +612,8 @@ La numeración se reparte entre las dos asignaturas: del 0 al 10, esta unidad; d
 <span class="et et-obj">Objetivo</span> **Qué vas a conseguir:** el servicio completo funcionando por capas: el proxy en web01, la API en app01 y la base de datos en db01 sobre su propio disco, con una regla del cortafuegos para cada salto (Internet → proxy → app01 → db01). Además demuestras que el salto prohibido, del proxy directo a la base de datos, se para en el cortafuegos.
 
 **Para qué sirve en un trabajo:** así se publica un servicio en cualquier empresa. Si alguien entra en el servidor web, que es lo único que se ve desde fuera, no tiene la base de datos a su alcance.
+
+**Para tu evaluable:** la cadena de hoy completa el criterio de capas desplegadas (30 %), y la matriz de reglas que empiezas es el punto 2 del informe (criterio de matriz justificada y procedimiento, 20 %).
 
 <span class="et et-pre">Antes de empezar</span>
 
@@ -808,13 +793,13 @@ Montas la cadena de abajo arriba, para que cada pieza tenga ya a quién hablar c
 
 <p class="ut-meta" markdown>2 de diciembre · Teoría y práctica · <span class="dur" tabindex="0" aria-label="Separación de clientes · 5 min&#10;Demostración: dos clientes en VLAN · 10 min&#10;Pruebas de seguridad · 5 min&#10;A3.3 Pruebas y evidencias · 90 min" data-dur="Separación de clientes · 5 min&#10;Demostración: dos clientes en VLAN · 10 min&#10;Pruebas de seguridad · 5 min&#10;A3.3 Pruebas y evidencias · 90 min">:material-school:<i class="dur-barra" style="--teoria:18%"></i>:material-flask:</span></p>
 
-La red está montada. Quedan dos cosas del mismo criterio de evaluación. La primera: un proveedor comparte su infraestructura entre clientes, y uno no puede ver ni atacar a otro; se explica cómo se separan con una VLAN por cliente y se ve en una demostración. La segunda: una configuración solo dice lo que se quería hacer, y lo que demuestra que el aislamiento funciona es probarlo desde el lado del atacante, con una evidencia fechada de cada prueba. La hoja ejecuta esas pruebas.
+La red está montada. Quedan dos cosas del mismo criterio de evaluación. La primera: separar a dos clientes que comparten infraestructura, con una VLAN por cliente, que se ve en una demostración. La segunda: demostrar que el aislamiento funciona probándolo desde el lado del atacante, con una evidencia fechada de cada prueba, que es lo que hace la hoja.
 
 ### Separación de clientes
 
-**Para qué sirve.** Cuando la misma infraestructura sirve a varios clientes, una máquina comprometida de uno no puede llegar a las del otro. Se puede separar en la aplicación (un campo de cliente en cada tabla, barato pero frágil), con una red por cliente, con una VPC completa por cliente o con hardware dedicado, de más barato a más caro.
+**Para qué sirve.** Cuando la misma infraestructura sirve a varios clientes, una máquina comprometida de uno no puede llegar a las del otro.
 
-**La elección del curso: una VLAN por cliente.** Los dos clientes comparten el proxy y el cortafuegos, pero cada uno tiene su red y no se alcanzan. Es lo habitual en proveedores medianos, lo que pide el criterio de evaluación y lo más barato que separa de verdad en la red: por cada cliente, una interfaz en el cortafuegos y dos reglas.
+**La elección del curso: una VLAN por cliente.** Los dos clientes comparten el proxy y el cortafuegos, pero cada uno tiene su red y no se alcanzan. Es lo habitual en proveedores medianos y lo más barato que separa de verdad en la red: por cada cliente, una interfaz en el cortafuegos y dos reglas.
 
 #### VLAN en Proxmox y en OPNsense
 
@@ -918,6 +903,8 @@ Si el paquete sale en la entrada y no en la salida, lo ha tirado el cortafuegos,
 
 **Para qué sirve en un trabajo:** es lo que pide cualquier auditoría antes de pasar una red a producción. No basta con decir que algo está cerrado: hay que demostrarlo con pruebas que otra persona pueda revisar.
 
+**Para tu evaluable:** la matriz de pruebas, el hallazgo y el procedimiento son los puntos 3, 4 y 5 del informe: la evidencia del criterio de pruebas de seguridad (30 %) y la del de procedimiento (20 %).
+
 <span class="et et-pre">Antes de empezar</span>
 
 - Las A3.1 y A3.2 funcionando, y en `ut3/` sus evidencias (`curl-a31.txt`, `nmap-a31.txt`, `curl-a32.txt` y `nc-a32.txt`), que hoy se reutilizan.
@@ -994,7 +981,7 @@ Vas de lo general a lo concreto: ejecutas la matriz de pruebas entera (paso 1), 
 
 <span class="et et-ent">Para practicar</span>
 
-- **Guarda** en `ut3/` `matriz-pruebas.md`, la carpeta `evidencias/`, `hallazgos.md` y `procedimiento.md`: son los puntos 3 a 5 del informe de la evaluable del 4 de diciembre.
+- **Guarda** en `ut3/` `matriz-pruebas.md`, la carpeta `evidencias/`, `hallazgos.md` y `procedimiento.md`.
 - **Piensa:** si dentro de un mes alguien añade una regla nueva, ¿qué filas de tu matriz de pruebas repetirías para saber que no ha abierto nada de más?
 
 <span class="et et-ext">Si te sobra tiempo</span> Adelanta trabajo de la evaluable: empieza su diagrama de zonas a partir del de [Mapa sobre la VPC](#mapa-sobre-la-vpc-de-la-ut2), con las máquinas de gestión y la subred y el `.1` de cada red, tal como está hoy el entorno.
@@ -1061,6 +1048,8 @@ Con eso hecho, el tiempo que quede es para los «Si te sobra tiempo», que sirve
 **La regla existe, pero está en la interfaz equivocada.** "srv_web → srv_app:28080" se puso en DMZINT porque el destino está ahí. Va en DMZEXT, por donde entra el paquete; el log enseña la denegación por defecto en DMZEXT.
 
 **Port forward sin regla de filtro.** El Destination NAT se creó con "Manual": se traduce, pero la WAN bloquea. Se cambia a "Register rule".
+
+**La web publicada no contesta desde admin01 aunque la regla del NAT existe.** Live View enseña el paso permitido, pero `curl` se queda esperando. Hay dos causas vistas en el laboratorio: falta *Disable reply-to on WAN rules* (las respuestas salen hacia la puerta de enlace y no hacia admin01, que está en la misma red), o `vtnet1` ha perdido el `10.10.1.1` porque no se reinició tras asignar interfaces en la consola y sigue vivo el cliente DHCP del instalador. Lo segundo se ve con `ifconfig vtnet1` en la shell del cortafuegos (opción 8) y se arregla reiniciándolo.
 
 **Los cambios no se aplican.** Falta pulsar Apply, o la conexión que se prueba ya tenía estado y sigue viva hasta que expira: se borra en Firewall → Diagnostics → States.
 

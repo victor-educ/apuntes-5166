@@ -319,7 +319,7 @@ El registry se escribe siempre entero, con puerto: **`registry.lab:5000`**. Ni `
 
 Una sola matriz para las dos asignaturas. Las pestañas son las interfaces de OPNsense (WAN, MGMT, DMZEXT, DMZINT, INT, y CLI_A y CLI_B, que solo existen en la demostración de dos clientes) y el grupo `ZONAS`, que las reúne todas menos WAN. Los alias son los de la [A3.1](ut/ut3-seguridad-por-capas.md#a31-firewall-y-publicacion-de-la-web-sesion-15) (`srv_web`, `srv_app`, `srv_db`, `net_mgmt`, `p_web`, `p_app`...) más los que añade la hoja de cada fila. Los números se reparten así: del 1 al 10, esta asignatura; del 11 al 20, la UT3 de Mantenimiento; del 21 en adelante, las unidades posteriores, que hoy no añaden ninguna. La denegación por defecto es siempre la 99. El número va al principio de la descripción de cada regla en OPNsense, para que el log y la matriz se crucen sin buscar.
 
-| # | Pestaña | Origen | Destino | Puertos | Acción | Log | Para qué | Nace en |
+| # | Interfaz | Origen | Destino | Puertos | Acción | Log | Para qué | Nace en |
 |--:|---------|--------|---------|---------|--------|-----|----------|---------|
 | 0 | ZONAS | la red de la zona | This Firewall | `p_infra` (53 TCP y UDP, 123 UDP) e ICMP echo | Pass | no | DNS, hora y ping al propio cortafuegos | A3.1 (25 nov) |
 | 1 | WAN | any | `srv_web` | `p_web` (80, 443) | Pass | no | Publicación de `api.dev.lab`, con su port forward | A3.1 (25 nov) |
