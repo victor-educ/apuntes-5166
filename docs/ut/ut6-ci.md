@@ -139,7 +139,7 @@ Preparas la máquina de Jenkins (paso 1), montas el mismo hola mundo en los dos 
     Es la VM 101 de la [tabla del laboratorio](../laboratorio.md#maquinas-ids-de-vm-y-direcciones) y aloja Jenkins todo el curso. Créala:
 
     ```bash
-    qm clone 9000 101 --name jenkins01 --full
+    qm clone 9000 101 --name jenkins01
     qm set 101 --memory 2048 --net0 virtio,bridge=devmgmt \
       --ipconfig0 ip=10.10.0.10/24,gw=10.10.0.1 --nameserver 10.10.0.1 --searchdomain lab
     qm start 101
@@ -697,7 +697,7 @@ Primero el agente permanente: la máquina (paso 1), la clave con la que entra Je
     Es la VM 106 de la [tabla del laboratorio](../laboratorio.md#maquinas-ids-de-vm-y-direcciones). Créala:
 
     ```bash
-    qm clone 9000 106 --name agent01 --full
+    qm clone 9000 106 --name agent01
     qm set 106 --memory 2048 --net0 virtio,bridge=devmgmt \
       --ipconfig0 ip=10.10.0.12/24,gw=10.10.0.1 --nameserver 10.10.0.1 --searchdomain lab
     qm start 106
@@ -940,7 +940,7 @@ Empiezas por la mudanza, porque todo lo demás apunta a la dirección definitiva
 
     ```bash
     # en la Shell del nodo
-    qm clone 9000 102 --name gitea01 --full
+    qm clone 9000 102 --name gitea01
     qm set 102 --memory 1024 --net0 virtio,bridge=devmgmt \
       --ipconfig0 ip=10.10.0.11/24,gw=10.10.0.1 --nameserver 10.10.0.1 --searchdomain lab
     qm start 102

@@ -12,7 +12,7 @@ La UT1 dejó un Proxmox funcionando, la plantilla Debian con cloud-init (ID 9000
 | A2.2 | El router que reparte IP y nombres, y tres pruebas de que front llega a data | 3 y 5 |
 | A2.3 | pre y pro creados con un script, y dos pruebas de que no se ven desde dev | 2, 4 y 5 |
 
-Todo va a la carpeta `ut2/` del repositorio de entregas. La clase del 20 de noviembre es para terminar las hojas y montar la memoria, que se entrega el 10 de diciembre, antes del examen. `app01` y `mon01` se quedan de momento en la red del laboratorio, porque Mantenimiento las usa a diario; llegan a la VPC el 27 de noviembre, ya detrás del cortafuegos de la unidad de seguridad por capas (UT3).
+Todo va a la carpeta `ut2/` del repositorio de entregas. La clase del 20 de noviembre es para terminar las hojas y montar la memoria, que se entrega el 4 de diciembre. `app01` y `mon01` se quedan de momento en la red del laboratorio, porque Mantenimiento las usa a diario; llegan a la VPC el 27 de noviembre, ya detrás del cortafuegos de la unidad de seguridad por capas (UT3).
 
 ## Sesión 11 · Diseño y VPC dev con SDN
 
@@ -685,7 +685,7 @@ flowchart LR
 
 **Para qué sirve.** Todo lo que hace la consola web pasa por la API de Proxmox, y en la Shell del nodo hay órdenes que la usan directamente. El script de la demostración solo necesita dos:
 
-- `qm`, para las VM: `qm clone 9000 210 --name web01 --full` clona la plantilla, `qm set` cambia hardware y cloud-init (lo mismo que las pestañas Hardware y Cloud-Init), `qm start`, `qm stop`, `qm destroy`, y `qm status 210`, que falla si la VM no existe.
+- `qm`, para las VM: `qm clone 9000 210 --name web01` clona la plantilla (sin `--full` el clon es enlazado y tarda un segundo; con `--full` copia el disco entero, y en los discos del laboratorio eso puede tardar horas), `qm set` cambia hardware y cloud-init (lo mismo que las pestañas Hardware y Cloud-Init), `qm start`, `qm stop`, `qm destroy`, y `qm status 210`, que falla si la VM no existe.
 - `pvesh`, para el SDN, que no tiene orden propia: `pvesh get` lee, `pvesh create` crea y `pvesh set /cluster/sdn` es el Apply. Es lo que usaste en la A2.1.
 
 **Idempotente.** Un script es **idempotente** si ejecutarlo dos veces deja lo mismo que ejecutarlo una, sin errores ni duplicados. Se consigue preguntando antes de actuar: si `qm status` dice que la VM existe, no se clona.
@@ -740,7 +740,7 @@ fi
 if qm status $BASE >/dev/null 2>&1; then
   echo "router-$ENV ($BASE) ya existe, no se toca"
 else
-  qm clone $TPL $BASE --name router-$ENV --full
+  qm clone $TPL $BASE --name router-$ENV      # clon enlazado: un --full tardaría horas
   qm set $BASE --memory 512 --nameserver 1.1.1.1 --tags $ENV \
     --net0 virtio,bridge=vmbr0       --ipconfig0 ip=dhcp \
     --net1 virtio,bridge=${ENV}mgmt  --ipconfig1 ip=$NET.0.1/24 \
@@ -756,7 +756,7 @@ if qm status $WEB >/dev/null 2>&1; then
   echo "web01 ($WEB) ya existe, no se toca"
 else
   if [ "$ENV" = pre ]; then IPC=ip=dhcp; else IPC=ip=$NET.1.10/24,gw=$NET.1.1; fi
-  qm clone $TPL $WEB --name web01 --full
+  qm clone $TPL $WEB --name web01
   qm set $WEB --memory 512 --tags $ENV --searchdomain $ENV.lab \
     --net0 virtio,bridge=${ENV}front --ipconfig0 $IPC
 fi
@@ -954,7 +954,7 @@ El recorrido es: **crear** (paso 1), **configurar** pre (paso 2), **aislar** (pa
 
 <p class="ut-meta" markdown>20 de noviembre · Práctica evaluable · <span class="dur" tabindex="0" aria-label="Explicación · 10 min&#10;Trabajo en la práctica · 100 min" data-dur="Explicación · 10 min&#10;Trabajo en la práctica · 100 min">:material-school:<i class="dur-barra" style="--teoria:9%"></i>:material-flask:</span></p>
 
-Hoy cierras la memoria de la unidad. Demuestra los dos criterios: que las VPC están creadas, diferenciadas por entorno y aisladas, y que las direcciones, los nombres y la comunicación entre zonas son correctos. No pide nada nuevo: cada punto sale de un paso de las hojas A2.1 a A2.3, indicado entre paréntesis. Los diez primeros minutos son para dudas, y el resto de la clase es para terminar lo que falte de las hojas y montar la memoria. **Se entrega el 10 de diciembre**, antes del examen. Empieza por la lista de comprobación de abajo, porque lo que falle hay que rehacerlo antes de escribir; después reúne las evidencias y redacta. Enciende `db01` al empezar (`qm start 130`), que está apagada desde la A2.3.
+Hoy cierras la memoria de la unidad. Demuestra los dos criterios: que las VPC están creadas, diferenciadas por entorno y aisladas, y que las direcciones, los nombres y la comunicación entre zonas son correctos. No pide nada nuevo: cada punto sale de un paso de las hojas A2.1 a A2.3, indicado entre paréntesis. Los diez primeros minutos son para dudas, y el resto de la clase es para terminar lo que falte de las hojas y montar la memoria. **Se entrega el 4 de diciembre**. Empieza por la lista de comprobación de abajo, porque lo que falle hay que rehacerlo antes de escribir; después reúne las evidencias y redacta. Enciende `db01` al empezar (`qm start 130`), que está apagada desde la A2.3.
 
 Entrega una memoria (máximo 6 páginas, PDF) con:
 

@@ -235,8 +235,8 @@
    "titulo": "Práctica evaluable UT2",
    "tipo": "Práctica evaluable",
    "teoria": "Aclaración del enunciado (10 min).",
-   "practica": "Terminar las hojas y montar la memoria: esquema, direccionamiento, configuración, scripts y las cinco pruebas documentadas. Se entrega antes del examen.",
-   "que": "Terminar las hojas y montar la memoria: esquema, direccionamiento, configuración, scripts y las cinco pruebas documentadas. Se entrega antes del examen.",
+   "practica": "Terminar las hojas y montar la memoria: esquema, direccionamiento, configuración, scripts y las cinco pruebas documentadas. Se entrega el 4 de diciembre.",
+   "que": "Terminar las hojas y montar la memoria: esquema, direccionamiento, configuración, scripts y las cinco pruebas documentadas. Se entrega el 4 de diciembre.",
    "entregable": "Memoria UT2 + script (RA1 b, c)",
    "url": "../ut/ut2-vpc/#sesion-14-practica-evaluable",
    "evaluable": true
